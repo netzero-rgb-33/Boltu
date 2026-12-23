@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>হাতুড়ি কার্টুন গেম</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #283593, #0d1333);
+      color: #fff;
+      padding: 16px;
+    }
+    .hud {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 16px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .pill {
+      background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.22);
+      padding: 8px 16px;
+      border-radius: 999px;
+    }
+    .board {
+      width: min(520px, 95vw);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      background: #4e342e;
+      padding: 22px;
+      border-radius: 24px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.45), inset 0 4px 0 rgba(255,255,255,0.15);
+    }
+    .hole {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: #1b0f0c;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 6px solid #3e2723;
+      box-shadow: inset 0 12px 18px rgba(0,0,0,0.85);
+      cursor: pointer;
+    }
+    .toon {
+      position: absolute;
+      left: 50%;
+      bottom: -100%;
+      transform: translateX(-50%);
+      width: 78%;
+      height: 82%;
+      border-radius: 46% 46% 24% 24%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: bottom 0.14s ease-out;
+      border: 3px solid rgba(0,0,0,0.35);
+      box-shadow: 0 6px 12px rgba(0,0,0,0.4);
+    }
+    .hole.up .toon { bottom: 6%; }
+    .toon.green { background: #43a047; }
+    .toon.gold  { background: #fbc02d; color: #1a1a1a; }
+    .toon.red   { background: #e53935; }
+    .eyes { display: flex; gap: 12px; margin-bottom: 6px; }
+    .eye {
+      width: 12px; height: 14px;
+      background: #fff; border-radius: 50%;
+      position: relative;
+    }
+    .eye::after {
+      content: "";
+      position: absolute;
+      width: 6px; height: 6px;
+      background: #111; border-radius: 50%;
+      bottom: 2px; left: 3px;
+    }
+    .mouth {
+      width: 24px; height: 10px;
+      border-bottom: 4px solid currentColor;
+      border-radius: 0 0 16px 16px;
+    }
+    .tag {
+      margin-top: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.25);
+      color: #fff;
+    }
+    .hit-pop {
+      position: absolute;
+      top: 18%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-weight: 900;
+      font-size: 20px;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+      pointer-events: none;
+      animation: popUp 0.55s ease-out forwards;
+    }
+    @keyframes popUp {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(0.8); }
+      100% { opacity: 0; transform: translate(-50%, -36px) scale(1.25); }
+    }
+    .controls {
+      margin-top: 18px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 22px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      background: #00e5ff;
+      color: #081226;
+    }
+    .legend {
+      margin-top: 12px;
+      font-size: 14px;
+      opacity: 0.9;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="pill">স্কোর: <span id="score">0</span></div>
+    <div class="pill">সময়: <span id="time">45</span>s</div>
+    <div class="pill">স্পিড: <span id="speed">1.0x</span></div>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div class="controls">
+    <button id="startBtn">গেম শুরু করুন</button>
+  </div>
+
+  <div class="legend">
+    সবুজ: +10 | সোনালী: +30 | লাল ভিলেন: -15 (সময় বাড়ার সাথে গতি ও কঠিনতা বাড়বে)
+  </div>
+
+  <script>
+    const TYPES = [
+      { cls: "green", label: "+10", pts: 10, weight: 0.55, stayMin: 650, stayMax: 1150 },
+      { cls: "gold",  label: "+30", pts: 30, weight: 0.18, stayMin: 420, stayMax: 720  },
+      { cls: "red",   label: "-15", pts: -15, weight: 0.27, stayMin: 700, stayMax: 1200 }
+    ];
+
+    const boardEl = document.getElementById("board");
+    const scoreEl = document.getElementById("score");
+    const timeEl  = document.getElementById("time");
+    const speedEl = document.getElementById("speed");
+    const startBtn = document.getElementById("startBtn");
+
+    let holes = [];
+    let score = 0;
+    let timeLeft = 45;
+    let running = false;
+    let spawnTimer = null;
+    let clockTimer = null;
+    let elapsed = 0;
+
+    function buildBoard() {
+      boardEl.innerHTML = "";
+      holes = [];
+      for (let i = 0; i < 9; i++) {
+        const hole = document.createElement("div");
+        hole.className = "hole";
+        hole.innerHTML = `
+          <div class="toon">
+            <div class="eyes"><div class="eye"></div><div class="eye"></div></div>
+            <div class="mouth"></div>
+            <div class="tag"></div>
+          </div>`;
+        hole.addEventListener("pointerdown", () => whack(hole));
+        boardEl.appendChild(hole);
+        holes.push({ el: hole, active: false, pts: 0, hideTimeout: null });
+      }
+    }
+
+    function pickType() {
+      const r = Math.random();
+      let acc = 0;
+      for (const t of TYPES) {
+        acc += t.weight;
+        if (r <= acc) return t;
+      }
+      return TYPES[0];
+    }
+
+    function showPop(holeEl, text, color) {
+      const pop = document.createElement("div");
+      pop.className = "hit-pop";
+      pop.textContent = text;
+      pop.style.color = color;
+      holeEl.appendChild(pop);
+      setTimeout(() => pop.remove(), 600);
+    }
+
+    function whack(holeObj) {
+      if (!running || !holeObj.active) return;
+      holeObj.active = false;
+      clearTimeout(holeObj.hideTimeout);
+
+      score = Math.max(0, score + holeObj.pts);
+      scoreEl.textContent = score;
+
+      const text = holeObj.pts > 0 ? `+${holeObj.pts} 🔨` : `${holeObj.pts} 💥`;
+      showPop(holeObj.el, text, holeObj.pts > 0 ? "#76ff03" : "#ff5252");
+      holeObj.el.classList.remove("up");
+    }
+
+    function difficultyFactor() {
+      // সময় বাড়ার সাথে ১.০ থেকে ৩.২ গুণ পর্যন্ত গতি বাড়ে
+      return Math.min(3.2, 1 + elapsed / 22);
+    }
+
+    function spawnLoop() {
+      if (!running) return;
+      const factor = difficultyFactor();
+      speedEl.textContent = factor.toFixed(1) + "x";
+
+      const available = holes.filter(h => !h.active);
+      if (available.length > 0) {
+        const simultaneous = factor > 2.2 ? 2 : 1;
+        for (let s = 0; s < simultaneous; s++) {
+          const pool = holes.filter(h => !h.active);
+          if (!pool.length) break;
+          const h = pool[Math.floor(Math.random() * pool.length)];
+          const type = pickType();
+          const toon = h.el.querySelector(".toon");
+          toon.className = `toon ${type.cls}`;
+          toon.querySelector(".tag").textContent = type.label;
+
+          h.active = true;
+          h.pts = type.pts;
+          h.el.classList.add("up");
+
+          const stay = (type.stayMin + Math.random() * (type.stayMax - type.stayMin)) / factor;
+          h.hideTimeout = setTimeout(() => {
+            h.active = false;
+            h.el.classList.remove("up");
+          }, stay);
+        }
+      }
+
+      const nextDelay = Math.max(240, 820 / factor);
+      spawnTimer = setTimeout(spawnLoop, nextDelay);
+    }
+
+    function startGame() {
+      clearTimeout(spawnTimer);
+      clearInterval(clockTimer);
+      holes.forEach(h => {
+        h.active = false;
+        clearTimeout(h.hideTimeout);
+        h.el.classList.remove("up");
+      });
+
+      score = 0;
+      timeLeft = 45;
+      elapsed = 0;
+      running = true;
+      scoreEl.textContent = score;
+      timeEl.textContent = timeLeft;
+      speedEl.textContent = "1.0x";
+      startBtn.disabled = true;
+
+      spawnLoop();
+      clockTimer = setInterval(() => {
+        timeLeft--;
+        elapsed++;
+        timeEl.textContent = timeLeft;
+        if (timeLeft <= 0) {
+          running = false;
+          clearTimeout(spawnTimer);
+          clearInterval(clockTimer);
+          holes.forEach(h => h.el.classList.remove("up"));
+          startBtn.disabled = false;
+          startBtn.textContent = "আবার খেলুন";
+          alert(`গেম শেষ! আপনার স্কোর: ${score}`);
+        }
+      }, 1000);
+    }
+
+    buildBoard();
+    startBtn.addEventListener("click", startGame);
+  </script>
+</body>
+</html>
